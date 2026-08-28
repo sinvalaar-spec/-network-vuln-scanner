@@ -56,7 +56,7 @@ def run_basic_scan(target: str, timeout: float):
     return result.resolved_ip, services
 
 
-def run_deep_scan(target: str, ports: str, lookup_cves: bool):
+def run_deep_scan(target: str, ports: str, lookup_cves: bool, detect_os: bool = False):
     if not NMAP_AVAILABLE:
         print(
             "[!] python-nmap / nmap binary not available. "
@@ -66,8 +66,20 @@ def run_deep_scan(target: str, ports: str, lookup_cves: bool):
         return None
 
     print(f"\n[*] Running nmap service/version scan against {target}...")
-    result = nmap_scan.deep_scan(target, ports=ports)
+    result = nmap_scan.deep_scan(target, ports=ports, detect_os=detect_os)
     print(f"[*] Open services found: {len(result.services)}\n")
+
+    if detect_os:
+        if result.os_matches:
+            print("[*] OS detection guesses:")
+            for match in result.os_matches[:3]:
+                print(f"      {match.name}  (confidence: {match.accuracy}%)")
+        else:
+            print(
+                "[*] OS detection returned no confident match "
+                "(often needs root/admin privileges and open+closed ports to work well)."
+            )
+        print()
 
     services = []
     for svc in result.services:
@@ -111,6 +123,10 @@ def main():
         help="Use nmap for service/version detection (requires nmap installed)"
     )
     parser.add_argument(
+        "--os-detect", action="store_true",
+        help="Also run nmap OS fingerprinting (-O). Requires --deep and root/admin privileges."
+    )
+    parser.add_argument(
         "--ports", default=None,
         help="Port range for --deep scan, e.g. '1-1024' or '22,80,443'"
     )
@@ -132,6 +148,9 @@ def main():
     )
     args = parser.parse_args()
 
+    if args.os_detect and not args.deep:
+        parser.error("--os-detect requires --deep")
+
     if not args.yes and not confirm_authorization(args.target):
         print("[!] Aborting. Only scan systems you're authorized to test.")
         sys.exit(1)
@@ -140,7 +159,10 @@ def main():
     services = None
 
     if args.deep:
-        services = run_deep_scan(args.target, args.ports, lookup_cves=not args.no_cve)
+        services = run_deep_scan(
+            args.target, args.ports, lookup_cves=not args.no_cve,
+            detect_os=args.os_detect,
+        )
         resolved_ip = args.target
 
     if services is None:

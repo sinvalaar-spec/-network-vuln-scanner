@@ -38,9 +38,16 @@ class ServiceInfo:
 
 
 @dataclass
+class OSMatch:
+    name: str
+    accuracy: int  # 0-100, nmap's confidence percentage
+
+
+@dataclass
 class NmapScanResult:
     target: str
     services: List[ServiceInfo] = field(default_factory=list)
+    os_matches: List[OSMatch] = field(default_factory=list)
 
 
 def deep_scan(target: str, ports: str = None, detect_os: bool = False) -> NmapScanResult:
@@ -48,6 +55,11 @@ def deep_scan(target: str, ports: str = None, detect_os: bool = False) -> NmapSc
 
     `ports` is an nmap-style port spec, e.g. "1-1024" or "22,80,443".
     Defaults to nmap's top 1000 ports if not specified.
+
+    If `detect_os=True`, also runs nmap's OS fingerprinting (-O). This
+    requires raw socket access, which means the scanner process must be
+    running as root/administrator. If nmap can't get a confident match
+    it may return zero os_matches - that's normal, not a bug.
     """
     if nmap is None:
         raise RuntimeError(
@@ -83,4 +95,16 @@ def deep_scan(target: str, ports: str = None, detect_os: bool = False) -> NmapSc
             )
 
     result.services.sort(key=lambda s: s.port)
+
+    if detect_os:
+        for match in host_data.get("osmatch", []):
+            result.os_matches.append(
+                OSMatch(
+                    name=match.get("name", "Unknown"),
+                    accuracy=int(match.get("accuracy", 0)),
+                )
+            )
+        # Most confident match first
+        result.os_matches.sort(key=lambda m: m.accuracy, reverse=True)
+
     return result

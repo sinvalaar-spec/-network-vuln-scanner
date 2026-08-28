@@ -20,6 +20,7 @@ are queried in real security tooling.
 - ⚡ **Fast multithreaded TCP port scanner** (pure Python `socket`, no dependencies needed for basic mode)
 - 🏷️ **Banner grabbing** — reads service self-identification strings
 - 🛰️ **Deep scan mode** — wraps `nmap -sV` for accurate service/version fingerprinting
+- 🖥️ **OS fingerprinting** — optional `nmap -O` guess at the target's operating system, with confidence scores
 - 🛡️ **CVE lookup** — queries the NVD API for known vulnerabilities matching detected service versions
 - 📄 **Reports** — export results as JSON or a styled HTML report
 - ✅ **Tested** — unit tests using a local throwaway TCP server (no external scanning needed for CI)
@@ -73,6 +74,12 @@ python main.py <target>
 
 ```bash
 python main.py <target> --deep
+```
+
+**Deep scan with OS fingerprinting** (requires root/admin):
+
+```bash
+sudo python main.py <target> --deep --os-detect
 ```
 
 **Custom port range + save HTML report:**
@@ -134,8 +141,8 @@ network-vuln-scanner/
 
 ## Roadmap / ideas for extension
 
+- [x] OS fingerprinting (`nmap -O`)
 - [ ] UDP port scanning
-- [ ] OS fingerprinting (`nmap -O`)
 - [ ] Multi-host / CIDR range scanning
 - [ ] Scheduled scans + diffing against previous results
 - [ ] Slack/email alerting on new open ports or new CVEs
