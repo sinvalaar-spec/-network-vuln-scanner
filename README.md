@@ -50,7 +50,7 @@ $ python main.py scanme.nmap.org --deep --output report.html
 ## Installation
 
 ```bash
-git clone https://github.com/<your-username>/network-vuln-scanner.git
+git clone https://github.com/sinvalaar/network-vuln-scanner.git
 cd network-vuln-scanner
 pip install -r requirements.txt
 ```
