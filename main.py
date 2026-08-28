@@ -13,11 +13,13 @@ See LEGAL.md for details.
 """
 
 import argparse
+import json
 import sys
 
 from scanner import port_scanner, report
 from scanner import cve_lookup
 from scanner import cidr_scan
+from scanner import diff as diff_module
 
 try:
     from scanner import nmap_scan
@@ -186,6 +188,11 @@ def main():
         help="Save report to file (.json or .html)"
     )
     parser.add_argument(
+        "--diff-against", default=None, metavar="OLD_REPORT.json",
+        help="Compare this scan against a previous JSON report and show what changed "
+             "(new/closed ports, new CVEs). Single-host scans only."
+    )
+    parser.add_argument(
         "-y", "--yes", action="store_true",
         help="Skip the authorization confirmation prompt (use in CI/your own labs)"
     )
@@ -195,6 +202,9 @@ def main():
         parser.error("--os-detect requires --deep")
 
     is_cidr = "/" in args.target
+
+    if args.diff_against and is_cidr:
+        parser.error("--diff-against only supports single-host scans, not CIDR ranges")
 
     if is_cidr and args.deep:
         parser.error("--deep is not supported with a CIDR range yet; run it against individual live hosts instead")
@@ -241,8 +251,20 @@ def main():
     if services is None:
         resolved_ip, services = run_basic_scan(args.target, args.timeout)
 
+    report_dict = report.build_report_dict(args.target, resolved_ip, services)
+
+    if args.diff_against:
+        try:
+            with open(args.diff_against) as f:
+                old_report = json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"[!] Could not read --diff-against file '{args.diff_against}': {e}")
+        else:
+            print(f"\n[*] Diffing against previous scan: {args.diff_against}")
+            result_diff = diff_module.diff_reports(old_report, report_dict)
+            print(diff_module.format_diff(result_diff))
+
     if args.output:
-        report_dict = report.build_report_dict(args.target, resolved_ip, services)
         if args.output.endswith(".html"):
             report.save_html(report_dict, args.output)
         else:
