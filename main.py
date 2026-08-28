@@ -20,6 +20,7 @@ from scanner import port_scanner, report
 from scanner import cve_lookup
 from scanner import cidr_scan
 from scanner import diff as diff_module
+from scanner import udp_scan
 
 try:
     from scanner import nmap_scan
@@ -57,6 +58,25 @@ def run_basic_scan(target: str, timeout: float):
             }
         )
     return result.resolved_ip, services
+
+
+def run_udp_scan(target: str):
+    print(f"\n[*] Running UDP scan against {target} (common ports)...")
+    result = udp_scan.scan_udp(target)
+
+    open_count = len(result.open_ports)
+    filtered_count = len(result.open_or_filtered_ports)
+    print(
+        f"[*] {open_count} confirmed open, {filtered_count} open|filtered "
+        f"(no response - could be open behind a firewall, or just not answering)\n"
+    )
+
+    for r in result.results:
+        if r.state == udp_scan.CLOSED:
+            continue  # don't clutter output with the (usually long) closed list
+        print(f"  PORT {r.port:<6} UDP   {r.state}")
+
+    return result
 
 
 def run_deep_scan(target: str, ports: str, lookup_cves: bool, detect_os: bool = False):
@@ -188,6 +208,10 @@ def main():
         help="Save report to file (.json or .html)"
     )
     parser.add_argument(
+        "--udp", action="store_true",
+        help="Also run a UDP scan of common UDP ports (DNS, SNMP, NTP, etc.)"
+    )
+    parser.add_argument(
         "--diff-against", default=None, metavar="OLD_REPORT.json",
         help="Compare this scan against a previous JSON report and show what changed "
              "(new/closed ports, new CVEs). Single-host scans only."
@@ -205,6 +229,9 @@ def main():
 
     if args.diff_against and is_cidr:
         parser.error("--diff-against only supports single-host scans, not CIDR ranges")
+
+    if args.udp and is_cidr:
+        parser.error("--udp is not supported with a CIDR range yet; run it against individual hosts instead")
 
     if is_cidr and args.deep:
         parser.error("--deep is not supported with a CIDR range yet; run it against individual live hosts instead")
@@ -252,6 +279,13 @@ def main():
         resolved_ip, services = run_basic_scan(args.target, args.timeout)
 
     report_dict = report.build_report_dict(args.target, resolved_ip, services)
+
+    if args.udp:
+        udp_result = run_udp_scan(args.target)
+        report_dict["udp_scan"] = {
+            "open_ports": [r.port for r in udp_result.open_ports],
+            "open_or_filtered_ports": [r.port for r in udp_result.open_or_filtered_ports],
+        }
 
     if args.diff_against:
         try:

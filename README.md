@@ -23,6 +23,7 @@ are queried in real security tooling.
 - 🖥️ **OS fingerprinting** — optional `nmap -O` guess at the target's operating system, with confidence scores
 - 🌐 **CIDR/subnet scanning** — scan an entire network range (e.g. `192.168.1.0/24`) with fast two-phase host discovery
 - 🔁 **Scan diffing** — compare a new scan against a saved report to catch newly opened ports, closed ports, or new CVEs
+- 📡 **UDP scanning** — probe common UDP services (DNS, SNMP, NTP, etc.) with honest open/closed/filtered classification
 - 🛡️ **CVE lookup** — queries the NVD API for known vulnerabilities matching detected service versions
 - 📄 **Reports** — export results as JSON or a styled HTML report
 - ✅ **Tested** — unit tests using a local throwaway TCP server (no external scanning needed for CI)
@@ -101,6 +102,17 @@ python main.py <target> --output baseline.json
 python main.py <target> --diff-against baseline.json
 ```
 
+**Include a UDP scan** (common UDP services: DNS, DHCP, SNMP, NTP, etc.):
+
+```bash
+python main.py <target> --udp
+```
+> UDP scanning is inherently ambiguous - a lack of response is reported as
+> `open|filtered` rather than a false "open", since a silent firewall and
+> a real open port both look the same from outside. This matches how
+> `nmap -sU` reports results, and is a real limitation of the protocol,
+> not a bug in this tool.
+
 **Custom port range + save HTML report:**
 
 ```bash
@@ -140,6 +152,7 @@ network-vuln-scanner/
 │   ├── cve_lookup.py        # NVD API integration
 │   ├── cidr_scan.py         # Subnet/CIDR range scanning (host discovery + per-host scan)
 │   ├── diff.py              # Compare two scan reports, highlight changes
+│   ├── udp_scan.py          # UDP port scanning (DNS, SNMP, NTP, etc.)
 │   └── report.py            # JSON/HTML report generation
 ├── tests/
 │   └── test_port_scanner.py
@@ -165,8 +178,9 @@ network-vuln-scanner/
 - [x] OS fingerprinting (`nmap -O`)
 - [x] Multi-host / CIDR range scanning
 - [x] Scheduled scans + diffing against previous results (diffing done; scheduling still manual/cron)
-- [ ] UDP port scanning
+- [x] UDP port scanning
 - [ ] Deep scan (`--deep`/`--os-detect`) support for CIDR ranges
+- [ ] UDP scanning for CIDR ranges
 - [ ] Slack/email alerting on new open ports or new CVEs
 
 ## Disclaimer
