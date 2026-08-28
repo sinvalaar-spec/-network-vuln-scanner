@@ -17,6 +17,7 @@ import sys
 
 from scanner import port_scanner, report
 from scanner import cve_lookup
+from scanner import cidr_scan
 
 try:
     from scanner import nmap_scan
@@ -113,11 +114,53 @@ def run_deep_scan(target: str, ports: str, lookup_cves: bool, detect_os: bool = 
     return services
 
 
+def run_range_scan(cidr: str, timeout: float):
+    print(f"\n[*] Discovering live hosts in {cidr} (this can take a moment)...")
+    result = cidr_scan.scan_cidr(cidr, scan_timeout=timeout)
+    print(
+        f"[*] Checked {result.total_hosts_checked} addresses, "
+        f"{len(result.live_hosts)} host(s) responded.\n"
+    )
+
+    all_services_by_host = {}
+    for host_result in result.live_hosts:
+        print(f"  HOST {host_result.resolved_ip} - {len(host_result.open_ports)} open port(s)")
+        services = []
+        for op in host_result.open_ports:
+            print(f"      PORT {op.port:<6} OPEN   banner: {op.banner[:60]}")
+            services.append(
+                {
+                    "port": op.port,
+                    "service": "",
+                    "product": "",
+                    "version": "",
+                    "banner": op.banner,
+                    "cves": [],
+                }
+            )
+        all_services_by_host[host_result.resolved_ip] = services
+
+    return all_services_by_host
+
+
+def confirm_range_authorization(cidr: str) -> bool:
+    print(f"\n[!] You are about to scan an entire subnet: {cidr}")
+    print("    This will probe every host in the range.")
+    answer = input(
+        "    Do you own this network or have explicit written authorization "
+        "to test it? [y/N]: "
+    ).strip().lower()
+    return answer == "y"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Educational network vulnerability scanner."
     )
-    parser.add_argument("target", help="Hostname or IP address to scan")
+    parser.add_argument(
+        "target",
+        help="Hostname, IP address, or CIDR range to scan (e.g. 192.168.1.0/24 for a subnet)"
+    )
     parser.add_argument(
         "--deep", action="store_true",
         help="Use nmap for service/version detection (requires nmap installed)"
@@ -151,9 +194,39 @@ def main():
     if args.os_detect and not args.deep:
         parser.error("--os-detect requires --deep")
 
-    if not args.yes and not confirm_authorization(args.target):
-        print("[!] Aborting. Only scan systems you're authorized to test.")
-        sys.exit(1)
+    is_cidr = "/" in args.target
+
+    if is_cidr and args.deep:
+        parser.error("--deep is not supported with a CIDR range yet; run it against individual live hosts instead")
+
+    if not args.yes:
+        authorized = (
+            confirm_range_authorization(args.target)
+            if is_cidr else confirm_authorization(args.target)
+        )
+        if not authorized:
+            print("[!] Aborting. Only scan systems/networks you're authorized to test.")
+            sys.exit(1)
+
+    if is_cidr:
+        services_by_host = run_range_scan(args.target, args.timeout)
+
+        if args.output:
+            if args.output.endswith(".html"):
+                print("[!] HTML output isn't supported for range scans yet; saving as JSON instead.")
+                args.output = args.output.rsplit(".", 1)[0] + ".json"
+            combined = {
+                "cidr": args.target,
+                "hosts": {
+                    ip: report.build_report_dict(ip, ip, services)
+                    for ip, services in services_by_host.items()
+                },
+            }
+            report.save_json(combined, args.output)
+            print(f"\n[*] Report saved to {args.output}")
+
+        print("\n[*] Scan complete.")
+        return
 
     resolved_ip = None
     services = None

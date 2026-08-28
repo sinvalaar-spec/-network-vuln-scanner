@@ -21,6 +21,7 @@ are queried in real security tooling.
 - 🏷️ **Banner grabbing** — reads service self-identification strings
 - 🛰️ **Deep scan mode** — wraps `nmap -sV` for accurate service/version fingerprinting
 - 🖥️ **OS fingerprinting** — optional `nmap -O` guess at the target's operating system, with confidence scores
+- 🌐 **CIDR/subnet scanning** — scan an entire network range (e.g. `192.168.1.0/24`) with fast two-phase host discovery
 - 🛡️ **CVE lookup** — queries the NVD API for known vulnerabilities matching detected service versions
 - 📄 **Reports** — export results as JSON or a styled HTML report
 - ✅ **Tested** — unit tests using a local throwaway TCP server (no external scanning needed for CI)
@@ -82,6 +83,13 @@ python main.py <target> --deep
 sudo python main.py <target> --deep --os-detect
 ```
 
+**Scan an entire subnet** (fast host discovery, then port scan each live host):
+
+```bash
+python main.py 192.168.1.0/24
+```
+> Note: `--deep`/`--os-detect` currently only work against a single host, not a CIDR range.
+
 **Custom port range + save HTML report:**
 
 ```bash
@@ -119,6 +127,7 @@ network-vuln-scanner/
 │   ├── port_scanner.py      # Raw-socket multithreaded port scanner
 │   ├── nmap_scan.py         # nmap-powered service/version detection
 │   ├── cve_lookup.py        # NVD API integration
+│   ├── cidr_scan.py         # Subnet/CIDR range scanning (host discovery + per-host scan)
 │   └── report.py            # JSON/HTML report generation
 ├── tests/
 │   └── test_port_scanner.py
@@ -142,8 +151,9 @@ network-vuln-scanner/
 ## Roadmap / ideas for extension
 
 - [x] OS fingerprinting (`nmap -O`)
+- [x] Multi-host / CIDR range scanning
 - [ ] UDP port scanning
-- [ ] Multi-host / CIDR range scanning
+- [ ] Deep scan (`--deep`/`--os-detect`) support for CIDR ranges
 - [ ] Scheduled scans + diffing against previous results
 - [ ] Slack/email alerting on new open ports or new CVEs
 
